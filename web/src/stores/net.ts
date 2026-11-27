@@ -110,14 +110,14 @@ export const useNet = defineStore("net", {
     },
     async recalc(contactIds: string[]) {
       if (!contactIds.length) return;
-      await api("/api/networking/recalculate", { contactIds }).catch(() => undefined);
+      for (let i = 0; i < contactIds.length; i += 200) await api("/api/networking/recalculate", { contactIds: contactIds.slice(i, i + 200) }).catch(() => undefined);
       const uid = await currentUserId();
       const { data } = await supabase.from("net_followups").select("*").eq("user_id", uid).order("due_at");
       if (data) this.followups = data as Followup[];
     },
     scored(c: Partial<Contact>) {
-      const goals = (this.settings?.career_goals ?? {}) as { sectors?: string[] };
-      return scoreFit(c as never, this.weights, { sectors: goals.sectors });
+      const g = (this.settings?.career_goals ?? {}) as { sectors?: string[]; home_country?: string; europe_ok?: boolean };
+      return scoreFit(c as never, this.weights, { sectors: g.sectors, homeCountry: g.home_country || undefined, europeOk: g.europe_ok });
     },
     async saveContact(input: Partial<Contact> & { display_name: string }, id?: string) {
       const fit = this.scored(input);
@@ -133,6 +133,20 @@ export const useNet = defineStore("net", {
       await this.recalc([saved.id]);
       return saved;
     },
+    /** Bulk import: fit-scored rows inserted in chunks, then follow-ups planned in batches. */
+    async importContacts(rows: (Partial<Contact> & { display_name: string })[]) {
+      const ids: string[] = [];
+      for (let i = 0; i < rows.length; i += 100) {
+        // Only high-fit imports get follow-ups straight away; the rest wait in "To review" so a large import never floods the action center.
+        const chunk = rows.slice(i, i + 100).map((r) => { const fit = this.scored(r); const score = fit.knownShare ? fit.score : null; return { ...r, fit_score: score, fit_breakdown: fit, fit_reviewed_at: new Date().toISOString(), status_flags: (score ?? 0) >= 70 ? [] : ["unreviewed"] }; });
+        const { data, error } = await supabase.from("net_contacts").insert(chunk).select();
+        if (error) throw new Error(`Import stopped after ${ids.length} contacts.`);
+        (data as Contact[]).forEach((c) => { ids.push(c.id); this.contacts.unshift(c); });
+        await supabase.from("net_activities").insert((data as Contact[]).map((c) => ({ contact_id: c.id, type: "contact_created", direction: "internal", content: "Imported from CSV" })));
+      }
+      await this.recalc(ids);
+      return ids.length;
+    },
     async patchContact(id: string, patch: Partial<Contact>) {
       const { data, error } = await supabase.from("net_contacts").update(patch).eq("id", id).select().single();
       if (error) throw new Error(error.message);
@@ -141,7 +155,7 @@ export const useNet = defineStore("net", {
     async moveStage(id: string, stage: Stage) {
       const c = this.contactById(id); if (!c || c.stage === stage) return;
       const from = c.stage;
-      const patch: Partial<Contact> = { stage, stage_changed_at: new Date().toISOString(), ...(stage === "connected" && !c.connected_at ? { connected_at: new Date().toISOString() } : {}) };
+      const patch: Partial<Contact> = { stage, stage_changed_at: new Date().toISOString(), ...(stage === "connected" && !c.connected_at ? { connected_at: new Date().toISOString() } : {}), ...(c.status_flags.includes("unreviewed") ? { status_flags: c.status_flags.filter((f) => f !== "unreviewed") } : {}) };
       await this.patchContact(id, patch);
       await this.logActivity({ contact_id: id, type: "stage_changed", direction: "internal", content: `${stageLabel(from)} → ${stageLabel(stage)}` }, false);
       await this.recalc([id]);
@@ -158,6 +172,7 @@ export const useNet = defineStore("net", {
       this.activities.unshift(data as Activity);
       if (!a.is_draft && a.type !== "stage_changed") {
         const c = this.contactById(a.contact_id); if (c) c.last_interaction_at = (data as Activity).occurred_at;
+        if (c?.status_flags.includes("unreviewed")) await this.patchContact(c.id, { status_flags: c.status_flags.filter((f) => f !== "unreviewed") });
       }
       if (recalc) await this.recalc([a.contact_id]);
       return data as Activity;
@@ -177,6 +192,10 @@ export const useNet = defineStore("net", {
       const { data, error } = await supabase.from("net_followups").insert({ is_manual: true, ...t }).select().single();
       if (error) throw new Error(error.message);
       this.followups.push(data as Followup);
+    },
+    async markReviewed(ids: string[]) {
+      for (const id of ids) { const c = this.contactById(id); if (c?.status_flags.includes("unreviewed")) await this.patchContact(id, { status_flags: c.status_flags.filter((f) => f !== "unreviewed") }); }
+      await this.recalc(ids);
     },
     async pauseContact(contactId: string) {
       const c = this.contactById(contactId); if (!c) return;
@@ -217,6 +236,39 @@ export const useNet = defineStore("net", {
       const { error } = await supabase.from("net_contact_jobs").upsert({ contact_id: contactId, job_application_id: jobId, relation });
       if (error) throw new Error(error.message);
       this.links = this.links.filter((l) => !(l.contact_id === contactId && l.job_application_id === jobId)).concat({ contact_id: contactId, job_application_id: jobId, relation });
+    },
+    /** Merge a duplicate into a primary contact: history moves over, empty fields are filled, the duplicate is archived (never deleted). */
+    async merge(primaryId: string, dupId: string) {
+      const p = this.contactById(primaryId), d = this.contactById(dupId); if (!p || !d || p.id === d.id) return;
+      const moves = await Promise.all([
+        supabase.from("net_activities").update({ contact_id: p.id }).eq("contact_id", d.id),
+        supabase.from("net_followups").update({ status: "cancelled" }).eq("contact_id", d.id).in("status", OPEN),
+        supabase.from("net_meetings").update({ contact_id: p.id }).eq("contact_id", d.id),
+        supabase.from("net_introductions").update({ connector_id: p.id }).eq("connector_id", d.id),
+        supabase.from("net_introductions").update({ target_contact_id: p.id }).eq("target_contact_id", d.id),
+      ]);
+      const err = moves.find((r) => r.error)?.error; if (err) throw new Error("Could not merge the history.");
+      for (const l of this.links.filter((x) => x.contact_id === d.id)) await this.linkJob(p.id, l.job_application_id, l.relation);
+      const fill: Partial<Contact> = {};
+      (["title", "organization_id", "organization_name", "functional_area", "seniority", "industry", "country", "city", "linkedin_url", "email", "phone", "hec_affiliation", "hec_cohort", "source", "connection_reason", "shared_context"] as const).forEach((k) => { if (!p[k] && d[k]) (fill as Record<string, unknown>)[k] = d[k]; });
+      fill.categories = [...new Set([...p.categories, ...d.categories])]; fill.tags = [...new Set([...p.tags, ...d.tags])];
+      if (d.notes) fill.notes = [p.notes, `Merged from ${d.display_name}: ${d.notes}`].filter(Boolean).join("\n\n");
+      await this.patchContact(p.id, fill);
+      await this.patchContact(d.id, { archived: true, status_flags: [...new Set([...d.status_flags, "merged"])], notes: `${d.notes}\n\nMerged into ${p.display_name}.`.trim() });
+      await this.load(true);
+      await this.recalc([p.id, d.id]);
+    },
+    /** Re-score every live contact after weights or goals change (manual overrides are kept). */
+    async rescoreAll() {
+      let n = 0;
+      for (const c of this.contacts.filter((x) => !x.archived)) {
+        const fit = this.scored(c);
+        const score = fit.knownShare ? fit.score : null;
+        if (score === c.fit_score) continue;
+        const { error } = await supabase.from("net_contacts").update({ fit_score: score, fit_breakdown: fit, fit_reviewed_at: new Date().toISOString() }).eq("id", c.id);
+        if (!error) { c.fit_score = score; c.fit_breakdown = fit; n++; }
+      }
+      return n;
     },
     async saveSettings(patch: Partial<NetSettings>) {
       const uid = await currentUserId();

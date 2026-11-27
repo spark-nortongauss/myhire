@@ -42,7 +42,7 @@ const OUT = new Set(["linkedin_message_sent", "email_sent", "invitation_sent"]);
 const IN = new Set(["linkedin_message_received", "email_received", "connection_accepted", "phone_call", "video_call", "coffee_meeting", "in_person_meeting", "event_interaction"]);
 
 export function planFollowups(c: EngineContact, acts: EngineActivity[], meetings: EngineMeeting[], intros: EngineIntro[], s: EngineSettings = {}, now = new Date()): PlannedTask[] {
-  if (c.archived || c.do_not_contact || c.status_flags.some((f) => ["on_hold", "not_relevant", "declined"].includes(f))) return [];
+  if (c.archived || c.do_not_contact || c.status_flags.some((f) => ["on_hold", "not_relevant", "declined", "unreviewed"].includes(f))) return [];
   const rule = (k: string) => ({ ...RULES[k], ...(s.followup_rules?.[k] ?? {}) });
   const on = (k: string) => rule(k).enabled !== false;
   const due = (k: string, from: string) => addDays(from, rule(k).days, rule(k).business);

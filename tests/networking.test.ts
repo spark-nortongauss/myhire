@@ -60,3 +60,11 @@ describe("follow-up engine", () => {
     expect(diff.create).toEqual([]);
   });
 });
+
+describe("imported contacts awaiting review", () => {
+  it("plans nothing until the contact is reviewed", () => {
+    const c = { id: "c1", display_name: "Ana Lima", stage: "connected" as const, stage_changed_at: "2026-11-02T09:00:00Z", connected_at: "2026-11-02T09:00:00Z", last_interaction_at: null, archived: false, do_not_contact: false, status_flags: ["unreviewed"], priority: 2 };
+    expect(planFollowups(c, [], [], [], {}, new Date("2026-11-10T09:00:00Z"))).toEqual([]);
+    expect(planFollowups({ ...c, status_flags: [] }, [], [], [], {}, new Date("2026-11-10T09:00:00Z")).map((t) => t.rule_key)).toEqual(["connection_accepted"]);
+  });
+});
