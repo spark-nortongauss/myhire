@@ -44,6 +44,7 @@ async function signOut() { await supabase.auth.signOut(); router.replace("/login
           <div class="mh-side-brand" style="display:flex;align-items:center;gap:10px;padding:2px 2px 2px 6px">
             <RouterLink to="/" aria-label="MyHire home" style="display:flex;flex:none"><Logo /></RouterLink>
             <span class="mh-hide-collapsed" style="font-size:17px;font-weight:600;letter-spacing:-0.02em;flex:1">MyHire</span>
+            <button type="button" class="mh-btn mh-btn--ghost mh-icon-btn mh-btn--sm mh-theme-btn" :aria-label="ui.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" :title="ui.theme === 'dark' ? 'Light mode' : 'Dark mode'" @click="ui.toggleTheme($event)"><Icon :name="ui.theme === 'dark' ? 'sun' : 'moon'" :size="17" /></button>
             <button class="mh-btn mh-btn--ghost mh-icon-btn mh-btn--sm mh-collapse-btn" :aria-label="ui.collapsed ? 'Expand sidebar' : 'Collapse sidebar'" :aria-expanded="!ui.collapsed" @click="ui.toggleSidebar()"><Icon name="panel" :size="17" /></button>
           </div>
           <nav class="mh-nav" aria-label="Main">
@@ -65,9 +66,6 @@ async function signOut() { await supabase.auth.signOut(); router.replace("/login
           </RouterLink>
           <nav class="mh-nav" aria-label="Account">
             <RouterLink to="/settings" class="mh-nav-item" :class="{ 'is-active': route.path.startsWith('/settings') }"><Icon name="sliders" /><span class="mh-label">Settings</span></RouterLink>
-            <button type="button" class="mh-nav-item mh-theme-btn" style="border:0;background:transparent;cursor:pointer;width:100%;text-align:left" :aria-label="ui.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" @click="ui.toggleTheme($event)">
-              <Icon :name="ui.theme === 'dark' ? 'sun' : 'moon'" /><span class="mh-label">{{ ui.theme === "dark" ? "Light mode" : "Dark mode" }}</span>
-            </button>
           </nav>
           <div class="mh-side-user" style="display:flex;align-items:center;gap:10px;padding:12px 6px 0;border-top:1px solid var(--line);align-self:stretch">
             <RouterLink to="/settings" class="mh-avatar" :aria-label="'Account: ' + name">{{ initials(name) }}</RouterLink>
@@ -75,11 +73,12 @@ async function signOut() { await supabase.auth.signOut(); router.replace("/login
             <button class="mh-btn mh-btn--ghost mh-icon-btn mh-btn--sm mh-hide-collapsed" aria-label="Sign out" @click="signOut"><Icon name="logout" :size="16" /></button>
           </div>
         </div>
-        <nav class="mh-tabbar" aria-label="Main">
+        <nav class="mh-tabbar" aria-label="Main" style="grid-template-columns:repeat(6,minmax(0,1fr))">
           <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" :class="{ 'is-active': t.match(route.path) }" :aria-current="t.match(route.path) ? 'page' : undefined">
             <Icon :name="t.icon" :size="20" />{{ t.label }}
             <span v-if="t.count" class="mh-mono" style="position:absolute;top:9px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--bad);color:#fff;font-size:10px;display:grid;place-items:center">{{ t.count }}</span>
           </RouterLink>
+          <button type="button" class="mh-theme-btn" style="min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10.5px;font-weight:500;font-family:inherit;color:var(--tx-3);background:transparent;border:0;cursor:pointer" :aria-label="ui.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'" @click="ui.toggleTheme($event)"><Icon :name="ui.theme === 'dark' ? 'sun' : 'moon'" :size="20" />{{ ui.theme === "dark" ? "Light" : "Dark" }}</button>
         </nav>
       </div>
       <main id="main" class="mh-main mh-atmos">
