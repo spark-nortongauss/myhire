@@ -76,7 +76,6 @@ async function submit() {
       </div>
       <div class="mh-small mh-login-foot" style="position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
         <span class="mh-row"><span class="mh-live-dot" />All systems operational</span>
-        <a href="/" style="color:var(--tx-3)">Classic MyHire</a>
       </div>
     </section>
 

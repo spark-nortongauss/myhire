@@ -1,4 +1,4 @@
-export function safeNext(value: string | null) {
+export function safeNext(value: string | null, fallback = "/dashboard") {
   if (
     !value ||
     !/^\/(dashboard|jobs|interview-prep|preparation|files|settings|job-finder|v2)(\/|\?|$)/.test(
@@ -6,6 +6,6 @@ export function safeNext(value: string | null) {
     ) ||
     /[\\\r\n]/.test(value)
   )
-    return "/dashboard";
+    return fallback;
   return value;
 }

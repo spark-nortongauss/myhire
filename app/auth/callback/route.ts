@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   }
   const response = NextResponse.redirect(
     new URL(
-      success ? safeNext(url.searchParams.get("next")) : "/login?error=link",
+      success ? safeNext(url.searchParams.get("next"), "/v2") : "/login?error=link",
       url.origin,
     ),
   );

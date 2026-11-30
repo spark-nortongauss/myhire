@@ -1,9 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { classicRedirectTarget } from "@/lib/v2-redirects";
 
 const protectedRoutes = ["/dashboard", "/jobs", "/settings", "/files", "/preparation", "/interview-prep", "/job-finder", "/cover-letter-generator"];
 
 export async function middleware(request: NextRequest) {
+  // v2 is the default experience: classic page routes redirect permanently to their v2 equivalents.
+  const v2Target = classicRedirectTarget(request.nextUrl.pathname, request.nextUrl.searchParams);
+  if (v2Target) {
+    const response = NextResponse.redirect(new URL(v2Target, request.nextUrl.origin), 308);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
   let response = NextResponse.next({
     request: {
       headers: request.headers
@@ -78,5 +87,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/v2", "/v2/((?!assets/).*)", "/dashboard/:path*", "/jobs/:path*", "/settings/:path*", "/files/:path*", "/preparation/:path*", "/interview-prep/:path*", "/job-finder/:path*", "/cover-letter-generator/:path*", "/login"]
+  matcher: ["/", "/v2", "/v2/((?!assets/).*)", "/dashboard/:path*", "/jobs/:path*", "/settings/:path*", "/files/:path*", "/preparation/:path*", "/interview-prep/:path*", "/job-finder/:path*", "/cover-letter-generator/:path*", "/login"]
 };
