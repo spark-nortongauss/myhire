@@ -42,13 +42,28 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isProtected = protectedRoutes.some((route) => pathname.startsWith(route));
+  const isV2 = pathname === "/v2" || pathname.startsWith("/v2/");
+  const isV2Login = pathname === "/v2/login";
+  const isProtected = (isV2 && !isV2Login) || protectedRoutes.some((route) => pathname.startsWith(route));
 
   if (!user && isProtected) {
     const url = request.nextUrl.clone();
+    if (isV2) {
+      url.pathname = "/v2/login";
+      url.search = "";
+      url.searchParams.set("next", pathname.replace(/^\/v2/, "") + request.nextUrl.search || "/");
+      return NextResponse.redirect(url);
+    }
     url.pathname = "/login";
     url.search = "";
     url.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(url);
+  }
+
+  if (user && isV2Login) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/v2";
+    url.search = "";
     return NextResponse.redirect(url);
   }
 
@@ -63,5 +78,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/jobs/:path*", "/settings/:path*", "/files/:path*", "/preparation/:path*", "/interview-prep/:path*", "/job-finder/:path*", "/cover-letter-generator/:path*", "/login"]
+  matcher: ["/v2", "/v2/((?!assets/).*)", "/dashboard/:path*", "/jobs/:path*", "/settings/:path*", "/files/:path*", "/preparation/:path*", "/interview-prep/:path*", "/job-finder/:path*", "/cover-letter-generator/:path*", "/login"]
 };

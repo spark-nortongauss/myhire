@@ -67,3 +67,16 @@ export async function enforceImportRateLimits(userId: string, ip: string) {
     retryAfter: 0
   };
 }
+
+const AI_LIMIT = { max: 40, windowSeconds: 60 * 60 };
+
+/** Per-user hourly cap for AI generation routes. Allows the call when Upstash is not configured. */
+export async function enforceAiRateLimit(userId: string, scope: string) {
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) return { allowed: true, retryAfter: 0 };
+  try {
+    const result = await enforceLimit(`ai:${scope}:user:${userId}`, AI_LIMIT);
+    return { allowed: result.allowed, retryAfter: result.retryAfter };
+  } catch {
+    return { allowed: true, retryAfter: 0 };
+  }
+}

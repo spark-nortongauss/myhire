@@ -143,6 +143,23 @@ Apply `supabase/migrations/20261020133653_secure_cvs_and_job_search.sql` to an e
 
 Run `npm test`, `npm run typecheck`, and `npm run build`. `tests/database-regression.sql` exercises RLS, KPI values, CV defaults, search persistence and overdue behavior against the migrated database, with all fixtures rolled back. Provider API calls in automated tests are mocked; production OpenAI/JSearch credentials must be configured independently.
 
+## MyHire v2 (Vue workspace at `/v2`)
+
+The redesigned interface is a Vue 3 + Vite single-page app in `web/`, built into `public/v2` and served by the same Next.js deployment. All existing API routes are unchanged and still serve the classic UI.
+
+- **Run locally:** `npm run dev` (Next on :3000) and `npm run dev:web` (Vite on :5173, proxies `/api` and `/auth` to Next). Open `http://localhost:5173/v2/`.
+- **Build:** `npm run build` builds the Vue app first, then Next. `public/v2` is generated and git-ignored.
+- **Checks:** `npm run typecheck:web`, `npx tsc --noEmit`, `npx vitest run`.
+- **Auth:** the Vue app uses the same cookie session as Next (`@supabase/ssr`), so the middleware protects `/v2/*` and API routes see the same user.
+- **Data:** reads go through Supabase under RLS; job mutations go through the existing `/api/*` routes; networking records (`net_*` tables) are written under owner-only RLS.
+
+### Executive Networking
+
+- Schema: `supabase/migrations/20261127190000_executive_networking.sql` (additive: new `net_*` tables only).
+- Strategic Fit (`lib/networking/fit.ts`): six weighted criteria; unknown data is excluded rather than scored as zero, with a confidence level.
+- Follow-up engine (`lib/networking/followups.ts`, `/api/networking/recalculate`): plans the next step per contact and never sends anything. Imported contacts below fit 70 wait in "To review" until you review them.
+- AI routes: `/api/networking/ai/message` (three drafts, LinkedIn invitations ≤ 300 chars), `/api/networking/ai/meeting-prep`, `/api/ai/insights`. All are rate-limited and wrap user data as untrusted input.
+
 ## Tech stack
 - Next.js App Router + TypeScript
 - TailwindCSS
