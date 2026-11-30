@@ -147,7 +147,6 @@ async function signOut() { await supabase.auth.signOut(); router.replace("/login
         <section v-if="section === 'account'" class="mh-card mh-reveal" style="display:flex;flex-direction:column;gap:14px;max-width:640px">
           <h2 class="mh-h2">Account</h2>
           <div class="mh-well" style="display:flex;gap:12px;align-items:center"><Icon name="download" :size="18" /><span style="flex:1;display:flex;flex-direction:column"><b style="font-weight:600">Chrome extension</b><span class="mh-small">Capture roles from any job board straight into your pipeline.</span></span><a href="/api/chrome-plugin-download" download class="mh-btn mh-btn--sm">Download</a></div>
-          <div class="mh-well" style="display:flex;gap:12px;align-items:center"><Icon name="back" :size="18" /><span style="flex:1;display:flex;flex-direction:column"><b style="font-weight:600">Classic MyHire</b><span class="mh-small">The previous interface stays available during the transition.</span></span><a href="/dashboard" class="mh-btn mh-btn--sm">Open</a></div>
           <button class="mh-btn mh-btn--danger" style="align-self:flex-start" @click="signOut"><Icon name="logout" :size="14" />Sign out</button>
         </section>
       </div>
